@@ -9,9 +9,9 @@ import type {
   RuntimeSyncWindowGraph,
   RuntimeMobileSessionTabsSnapshot
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { withMainSessionTabRows } from '../../session-tabs/main-session-tab-rows'
-import { withMainTabOrder } from '../../session-tabs/main-session-tab-order'
-import { headlessMobileSnapshotContentUnchanged } from '../../session-tabs/mobile-session-snapshot-equality'
+import { withMainSessionTabRows } from '../../session-tabs/layout/main-session-tab-rows'
+import { withMainTabOrder } from '../../session-tabs/layout/main-session-tab-order'
+import { headlessMobileSnapshotContentUnchanged } from '../../session-tabs/publication/mobile-session-snapshot-equality'
 import {
   composeMainTerminalSurfaces,
   TerminalSurfaceIndex,
@@ -91,6 +91,11 @@ class MainSurfacePublisher {
         this.host.replaceHeldRows(worktreeId, next)
       }
     }
+  }
+
+  /** Current projected surfaces object (reference identity moves only on layout/routing changes). */
+  surfaces(): MainTerminalSurfaces {
+    return this.index.surfaces()
   }
 
   /** The pane main's layout binds a terminal to, read fresh; null when no pane main owns holds it. */

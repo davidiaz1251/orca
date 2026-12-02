@@ -18,6 +18,7 @@ export async function createBlankWorkspace(args: {
   createdWithAgentId: TuiAgent | undefined
   comment: string | undefined
   setupDecision: WorkspaceCreateSetupDecision
+  approvedSetupHash?: string
   // Only generated creature names may be permanently retired by the host.
   nameWasGenerated: boolean
   worktreeCreateIdempotency: WorktreeCreateIdempotencyProbe
@@ -34,6 +35,7 @@ export async function createBlankWorkspace(args: {
     nameWasGenerated: args.nameWasGenerated,
     parent: args.parent,
     accountPins: args.accountPins,
+    approvedSetupHash: args.approvedSetupHash,
     worktreeCreateIdempotency: args.worktreeCreateIdempotency,
     ...(agentLaunch ? { agentLaunch } : {}),
     buildParams: (name) => {

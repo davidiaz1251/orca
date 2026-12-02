@@ -1,6 +1,6 @@
 import type { SessionOptionValue } from '../../../../shared/native-chat/input/native-chat-session-options'
 import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
-import type { AgentLaunchPreferences } from '../../../../shared/agent-session/agent-session-host-authority'
+import type { AgentLaunchPreferences } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { CreateWorktreeArgs } from '../../../../shared/worktree/create-types'
 import type {
   AutomationWorkspaceProvenance,
@@ -24,6 +24,8 @@ import type { RuntimeNavigationTarget } from '../../../../shared/remote-runtime/
 import type { RuntimeRepoSelector } from '../catalog/runtime-repo-selector'
 
 export type RuntimeManagedWorktreeCreateArgs = {
+  /** Its caller gave up: no startup agent spawns and no startup prompt is sent after this aborts. */
+  signal?: AbortSignal
   /** A create someone asked for (UI, CLI, agent or paired client): its terminals may start a stopped WSL distro. */
   wslUserAct?: true
   repoSelector: RuntimeRepoSelector
@@ -124,6 +126,8 @@ export type RuntimeManagedWorktreeCreateArgs = {
     cwdParentAmbiguous?: true
     noParent?: boolean
     callerTerminalHandle?: string
+    /** The creating agent session's Orca id; only the host that runs it can resolve it. */
+    callerAgentSessionId?: string
     comment?: string
     orchestrationContext?: {
       parentWorktreeId?: string
@@ -132,4 +136,14 @@ export type RuntimeManagedWorktreeCreateArgs = {
       coordinatorHandle?: string
     }
   }
+}
+
+export type RuntimeLocalWorktreeCreateCandidate = {
+  effectiveRequestedName: string
+  requestedDisplayName?: string
+  displayNameKind: CreateWorktreeArgs['displayNameKind']
+  effectiveSanitizedName: string
+  branchName: string
+  checkoutExistingBranch: boolean
+  worktreePath: string
 }

@@ -2,7 +2,7 @@ import { createCodexRuntimeHomeLaunchPreparation } from '../../codex/configurati
 import { mainProcessState as state } from '../main-process-state'
 
 export const prepareCodexRuntimeHomeForLaunch = createCodexRuntimeHomeLaunchPreparation({
-  getRuntimeHome: () => state.codexRuntimeHome,
+  getRuntimeHome: () => state.core.codexRuntimeHome,
   getSettings: () => state.store?.getSettings()
 })
 
@@ -23,7 +23,7 @@ export const codexStructuredLaunchHomeResolvers = {
     launchEnv: NodeJS.ProcessEnv
     worktreeId?: string
   }) => {
-    const runtimeHome = state.codexRuntimeHome
+    const runtimeHome = state.core.codexRuntimeHome
     if (!runtimeHome) {
       throw new Error('Codex runtime home service is not initialized')
     }

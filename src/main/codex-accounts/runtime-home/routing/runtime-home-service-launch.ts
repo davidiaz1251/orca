@@ -2,6 +2,7 @@ import { resolveHostCodexSessionSourceHome } from '../../../codex/history/rollou
 import { startSystemCodexSessionBridgeInBackground } from '../../../codex/history/bridges/codex-session-bridge'
 import { isCodexHistorySharedAcrossAccounts } from './codex-history-sharing'
 import {
+  getOrcaManagedCodexHomePath,
   getSystemCodexHomePath,
   resolveOrcaManagedCodexHomePath,
   syncSystemCodexResourcesIntoManagedHome
@@ -13,10 +14,11 @@ import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accou
 import type { CodexManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
 import { workspacePinnedAccount } from '../../../../shared/worktree-account-pin-settings'
 import { hasCustomCodexHomeOverrideForLaunch } from '../../../codex/configuration/homes/codex-real-home-path'
-import { markCodexSessionBackfillMarkerPending } from '../../../codex/history/backfill/codex-session-backfill-marker'
-import { getCodexSessionBackfillDate } from '../../../codex/history/backfill/codex-session-backfill-scan-dates'
+import {
+  markCodexSessionBackfillMarkerNeedsFullScan,
+  markCodexSessionBackfillMarkerPending
+} from '../../../codex/history/backfill/codex-session-backfill-marker'
 import { resolveCodexSessionBackfillPaths } from '../../../codex/history/backfill/codex-session-backfill'
-import type { CodexSessionBackfillDate } from '../../../codex/history/backfill/codex-session-backfill-types'
 import { ManagedCodexHomeTemporarilyUnavailableError } from '../../managed-homes/host-codex-managed-home-ownership'
 import { CodexRuntimeHomeRouting } from './runtime-home-service-home-routing'
 import { blockedWslDistroForExec } from '../../../wsl/discovery/wsl-background-exec-gate'
@@ -65,7 +67,8 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
       const wslTarget = this.resolveWslDefaultTarget(target)
       const homePath = this.getWslCodexHomePathForSelection(wslTarget)
       this.startLegacyWslAuthDrain(wslTarget)
-      this.finishWslLaunchPreparation(wslTarget, homePath)
+      // No caller prepares a WSL launch synchronously; the async path awaits this sync.
+      void this.syncWslConfigAndGlobalInstructionsForLaunch(wslTarget, homePath)
       void this.prepareWslAccountHistory(wslTarget, homePath)
       return homePath
     }
@@ -74,15 +77,11 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
       // Why not prepareSelfContainedManagedHomeForLaunch: that one also syncs the selection's state.
       const home = this.pinnedHomePath(pinned)
       syncSystemCodexResourcesIntoManagedHome(home)
-      const syncConfig = (): boolean =>
-        syncSystemConfigIntoManagedCodexHome({
-          runtimeHomePath: home,
-          systemHomePath: getSystemCodexHomePath()
-        })
+      const homes = { runtimeHomePath: home, systemHomePath: getSystemCodexHomePath() }
       if (options?.deferConfigSync) {
-        options.deferConfigSync(syncConfig)
+        options.deferConfigSync(homes)
       } else {
-        syncConfig()
+        syncSystemConfigIntoManagedCodexHome(homes)
       }
       void this.prepareAccountHistory(home)
       return home
@@ -108,7 +107,10 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
     this.syncForCurrentSelection(target, launchEnv)
     syncSystemCodexResourcesIntoManagedHome()
     if (options?.deferConfigSync) {
-      options.deferConfigSync(() => syncSystemConfigIntoManagedCodexHome())
+      options.deferConfigSync({
+        runtimeHomePath: getOrcaManagedCodexHomePath(),
+        systemHomePath: getSystemCodexHomePath()
+      })
     } else {
       syncSystemConfigIntoManagedCodexHome()
     }
@@ -171,10 +173,11 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
         if (!accountHome || `${accountHome}\0${shared}` === prepared) {
           break
         }
-        await this.prepareAccountHistory(accountHome)
+        await this.prepareAccountHistory(accountHome, { forLaunch: true })
         prepared = `${accountHome}\0${shared}`
       }
       this.prepareAllAccountHistoryInBackground()
+      this.importCodexHistoryInBackground()
       return this.prepareForCodexLaunch(target, launchEnv, options)
     }
     const wslTarget = this.resolveWslDefaultTarget(target)
@@ -193,7 +196,9 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
     await this.startLegacyWslAuthDrain(wslTarget, { throwOnFailure: true })
     // Codex must start on linked history (and the guest's sqlite_home line) in this home.
     await this.prepareWslAccountHistory(wslTarget, homePath)
-    this.finishWslLaunchPreparation(wslTarget, homePath)
+    // WSL moves aren't counted, but an install with only WSL homes still reports how many.
+    this.accountHistoryPasses.reportMoves()
+    await this.syncWslConfigAndGlobalInstructionsForLaunch(wslTarget, homePath)
     return homePath
   }
 
@@ -231,7 +236,8 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
   }
 
   prepareHostSystemDefaultSessionMigrationPass(
-    scanDates: readonly CodexSessionBackfillDate[] = []
+    fullScanRequired = false,
+    newFullScanRequest = false
   ): boolean {
     if (this.isHostHistorySourceInWsl()) {
       return false
@@ -247,13 +253,16 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
       this.pendingHostSystemDefaultSessionMigrationNeedsFullScan = true
       this.pendingHostSystemDefaultSessionMigrationTarget = target
     }
-    // Persist rollout dates so force-quit recovery scans a bounded window.
+    this.pendingHostSystemDefaultSessionMigrationNeedsFullScan ||= fullScanRequired
+    if (this.pendingHostSystemDefaultSessionMigrationNeedsFullScan) {
+      markCodexSessionBackfillMarkerNeedsFullScan(paths.markerPath, newFullScanRequest)
+    }
+    // Persist launch debt so force-quit recovery resumes the bounded walk.
     const markerOwesFullScan = markCodexSessionBackfillMarkerPending(
       paths.markerPath,
-      paths.systemSessionsRoot,
-      scanDates.length > 0 ? scanDates : [getCodexSessionBackfillDate()]
+      paths.systemSessionsRoot
     )
-    // Carry the marker's full-scan requirement across restarts after pending-window overflow.
+    // Carry durable full-scan demand across restarts.
     this.pendingHostSystemDefaultSessionMigrationNeedsFullScan ||= markerOwesFullScan
     return this.pendingHostSystemDefaultSessionMigrationNeedsFullScan
   }

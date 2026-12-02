@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { AGENT_SESSION_CONVERSATION_COMMAND_TIMEOUT_MS } from '../../../../../src/shared/agent-session/agent-session-conversation-command'
-import { AGENT_SESSION_PHONE_REWIND_RUNTIME_CAPABILITY } from '../../../../../src/shared/agent-session/agent-session-runtime-capabilities'
+import { AGENT_SESSION_CONVERSATION_COMMAND_TIMEOUT_MS } from '../../../../../src/shared/agent-session/conversation-context/agent-session-conversation-command'
+import { AGENT_SESSION_PHONE_REWIND_RUNTIME_CAPABILITY } from '../../../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import type { AgentSessionRewindResult } from '../../../../../src/shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import {
   createAgentSessionRewindHook,
   type AgentSessionRewindInput,
   type AgentSessionRewindSendOutcome
 } from '../../../../../src/shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
-import type { StructuredAgentSessionState } from '../../../../../src/shared/agent-session/structured-agent-session-reducer'
+import type { StructuredAgentSessionState } from '../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
 import { actionableStructuredPrompts } from '../input/prompts/mobile-structured-actionable-prompt'
 import { useRouteRelaysCapability } from '../../../worktree/execution-hosts/workspace-server-context'
 import { sayMobileNativeChatRewind } from '../history/mobile-native-chat-rewind-copy'
@@ -30,7 +30,14 @@ const presentation = () => () => true
 export function useMobileStructuredAgentRewind<A extends unknown[]>(
   args: Pick<
     MobileStructuredAgentSessionArgs,
-    'client' | 'sessionId' | 'enabled' | 'connected' | 'hostSupport' | 'agent' | 'composerScopeKey'
+    | 'client'
+    | 'sessionId'
+    | 'sourceIdentity'
+    | 'enabled'
+    | 'connected'
+    | 'hostSupport'
+    | 'agent'
+    | 'composerScopeKey'
   > & {
     onSendError: (text: string) => void
     state: StructuredAgentSessionState
@@ -48,6 +55,7 @@ export function useMobileStructuredAgentRewind<A extends unknown[]>(
   }
 ) {
   const { client, composerScopeKey, onSendError: notify, sessionId, state, stateRef } = args
+  const { sourceIdentity } = args
   const { connected } = args
   const enabled = args.enabled && connected
   const agentName = args.agent ? (tuiAgentDisplayName(args.agent) ?? args.agent) : undefined
@@ -94,6 +102,8 @@ export function useMobileStructuredAgentRewind<A extends unknown[]>(
   const input = useMemo<AgentSessionRewindInput>(
     () => ({
       sessionId: sessionId ?? '',
+      // One phone view moves between chats and hosts, where one session id can name a chat on each.
+      conversationKey: JSON.stringify([sourceIdentity ?? null, sessionId]),
       capturePresentation: presentation,
       ...(composerScopeKey
         ? {
@@ -122,6 +132,7 @@ export function useMobileStructuredAgentRewind<A extends unknown[]>(
       rewindSend,
       rewindSupport,
       sessionId,
+      sourceIdentity,
       state
     ]
   )

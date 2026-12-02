@@ -1,6 +1,6 @@
 import type { JournalSqlForkCopy } from '../../agent-session-journal/journal-sql-fork-copy'
 import type { NativeCopyOrigin } from '../../agent-session-journal/context-epochs/journal-history-origin'
-import { activeProviderContext } from '../../../../shared/agent-session/agent-session-provider-context'
+import { activeProviderContext } from '../../../../shared/agent-session/conversation-context/agent-session-provider-context'
 // Store CAS and idempotency rows make retried create/ensure replay instead of reserving another owner.
 
 import type { AgentSessionJournalIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
@@ -206,6 +206,7 @@ export function reserveRequestFor(input: {
   fingerprint: string
   now: number
   models?: Parameters<AgentSessionRecordStore['reserveOwner']>[0]['models']
+  userConversationName?: string
 }): Parameters<AgentSessionRecordStore['reserveOwner']>[0] {
   const { params, authority } = input
   return {
@@ -226,7 +227,9 @@ export function reserveRequestFor(input: {
           adoptedHandleLink: adoptedProviderHandleLink(params.adopt.providerHandle, input.now)
         }
       : {}),
-    conversationName: params.adopt?.conversationName,
+    ...(input.userConversationName === undefined
+      ? { conversationName: params.adopt?.conversationName }
+      : { conversationName: input.userConversationName, conversationNameSource: 'user' }),
     expectedFence: params.envelope.expectedRuntimeFence,
     spawnToken: authority.spawnToken,
     claimKeyId: authority.claimKeyId,

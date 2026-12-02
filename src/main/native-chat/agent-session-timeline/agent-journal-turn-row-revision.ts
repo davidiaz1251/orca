@@ -6,7 +6,7 @@ import {
   MAX_CONTEXT_MODEL_ID_CHARS,
   type AgentSessionContextUsage,
   type AgentSessionContextWindow
-} from '../../../shared/agent-session/agent-session-context-usage'
+} from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import {
   agentJournalItemKey,
   parseAgentJournalItemKey
@@ -97,6 +97,7 @@ function withoutLifecycle(turn: AgentJournalTurnItem) {
     turnId: _turnId,
     state: _state,
     outcome: _outcome,
+    steered: _steered,
     userItemId: _userItemId,
     startedAt: _startedAt,
     requestedAt: _requestedAt,

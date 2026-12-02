@@ -160,7 +160,7 @@ type PauseRuntime = {
     | 'usageReadingAccount'
     | 'usageReading'
     | 'requestUsageReading'
-    | 'getState'
+    | 'inactiveClaudeAccountRateLimits'
     | 'fetchInactiveClaudeAccountsOnOpen'
   > | null
 }
@@ -186,11 +186,7 @@ export function attachTerminalUsageLimitPauses(
       }
       return isSelected(accountId)
         ? ok(service.usageReading('claude'))
-        : ok(
-            service
-              .getState()
-              .inactiveClaudeAccounts.find((account) => account.accountId === accountId)?.rateLimits
-          )
+        : ok(service.inactiveClaudeAccountRateLimits(accountId))
     },
     requestReading: (accountId) => {
       const service = runtime.usageRateLimits()
